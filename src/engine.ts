@@ -71,6 +71,7 @@ export async function engine(m: Model): Promise<Engine> {
           onData(chunk) {
             const t = chunk.choices[0]?.delta.content;
             if (t) emit(t);
+            if (chunk.timings) tokens = chunk.timings.predicted_n;
             if (chunk.usage) tokens = chunk.usage.completion_tokens;
           },
         });

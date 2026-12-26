@@ -45,6 +45,7 @@ const revision = "09816acd5d99df7be770d85ea30822623dab342c";
 export const models = catalog.parse([
   {
     ...common,
+    verified: true,
     id: "smol",
     family: "SmolLM2",
     name: "SmolLM2-135M-Instruct",
@@ -67,6 +68,7 @@ export const models = catalog.parse([
   },
   {
     ...common,
+    verified: true,
     id: "qwen",
     family: "Qwen2.5",
     name: "Qwen2.5-0.5B-Instruct-q4f32_1-MLC",
