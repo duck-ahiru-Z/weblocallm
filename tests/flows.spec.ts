@@ -18,6 +18,16 @@ if (process.env.REAL === "flows")
       await page.getByText("取得", { exact: true }).first().click();
       await done();
     }
+    await nav("ストレージ管理");
+    await page.getByText("保存状態を再確認").click();
+    await done();
+    const cards = page.locator('article[data-saved="true"]');
+    await expect(cards).toHaveCount(2);
+    for (const card of await cards.all()) {
+      await card.getByText("動作確認", { exact: true }).click();
+      await done();
+      await expect(card).toContainText("実行成功");
+    }
     await nav("チャット");
     await page.getByLabel("質問", { exact: true }).fill("What is 7 plus 3?");
     await page.getByText("送信", { exact: true }).click();
@@ -58,4 +68,10 @@ if (process.env.REAL === "flows")
     await expect(page.locator(".answer")).toHaveCount(2);
     await expect(page.locator("meter")).toHaveCount(2);
     expect(await count()).toBe(2);
+    await nav("ストレージ管理");
+    page.once("dialog", (d) => d.accept());
+    await page.getByText("全モデル削除").click();
+    await done();
+    await expect(cards).toHaveCount(0);
+    await expect(page.getByText(/実行成功/)).toHaveCount(0);
   });

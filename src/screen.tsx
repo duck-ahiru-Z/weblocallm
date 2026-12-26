@@ -3,11 +3,20 @@ import { useState } from "react";
 import Link from "next/link";
 import Markdown from "react-markdown";
 import { routes } from "./routes";
-import { models, reason, type Model } from "./models";
+import {
+  models,
+  reason,
+  compatible,
+  shortage,
+  available,
+  type Model,
+} from "./models";
 import { defaults } from "./engine";
 import {
   useApp,
   manage,
+  probe,
+  rescan,
   ask,
   set,
   reset,
@@ -29,24 +38,36 @@ function Details({ data }: { data: object }) {
   );
 }
 function ModelCard({ m }: { m: Model }) {
-  const { device, saved, busy, passed } = useApp();
+  const { device, saved, busy, passed, checks } = useApp();
+  const supported = compatible(m, device);
   return (
-    <article>
+    <article data-saved={saved[m.id]}>
       <small>
-        {m.engine} · {m.format} · 約 {m.mb} MB
+        {m.engine} · {m.format} · 約 {m.mb} MB ·{" "}
+        {m.languages.includes("ja") ? "日本語対応" : "英語向け"} · {m.license}
       </small>
       <h3>
         <Link href={"/models/" + m.id}>{m.name}</Link>
       </h3>
       {m.description}
-      <p>{reason(m, device, saved[m.id])}</p>
-      {passed.includes(m.id) && <p>この端末で動作確認済み</p>}
+      <p>事前判定 · {reason(m, device, saved[m.id])}</p>
+      {saved[m.id] && (
+        <p>
+          この端末 ·{" "}
+          {checks[m.id] ?? (passed.includes(m.id) ? "生成成功" : "未確認")}
+        </p>
+      )}
       {saved[m.id] ? (
         <>
           保存済み{" "}
-          <Link href="/chat" onClick={() => set({ selected: m })}>
-            使う
-          </Link>{" "}
+          <button disabled={busy || !supported} onClick={() => probe(m)}>
+            動作確認
+          </button>
+          {supported && (
+            <Link href="/chat" onClick={() => set({ selected: m })}>
+              使う
+            </Link>
+          )}{" "}
           <button
             disabled={busy}
             onClick={() =>
@@ -58,9 +79,9 @@ function ModelCard({ m }: { m: Model }) {
         </>
       ) : (
         <>
-          {saved[m.id] === undefined && "保存状態不明 "}
+          {saved[m.id] === undefined ? "保存状態不明 " : "未取得 "}
           <button
-            disabled={busy || !device?.[m.engine]}
+            disabled={busy || !supported || !!shortage(m, device)}
             onClick={() => manage([m])}
           >
             取得
@@ -69,6 +90,12 @@ function ModelCard({ m }: { m: Model }) {
       )}
     </article>
   );
+}
+function size(bytes?: number) {
+  if (bytes == null) return "不明";
+  return bytes >= 1e9
+    ? (bytes / 1e9).toFixed(2) + " GB"
+    : (bytes / 1e6).toFixed(1) + " MB";
 }
 function Catalog({ id, storage }: { id?: string; storage: boolean }) {
   const { saved, device, busy } = useApp();
@@ -79,45 +106,75 @@ function Catalog({ id, storage }: { id?: string; storage: boolean }) {
     .filter(
       (m) =>
         (!id || m.id === id) &&
-        (!storage || saved[m.id]) &&
         JSON.stringify(m).toLowerCase().includes(q.toLowerCase()) &&
         ({
           日本語重視: m.languages.includes("ja"),
           国産: m.country === "JP",
           取得済み: saved[m.id],
           お気に入り: fav.includes(m.id),
-          対応端末: device?.[m.engine],
+          対応端末: compatible(m, device),
           CPU: m.engine === "CPU",
           GPU: m.engine === "GPU",
         }[filter] ??
           ["すべて", "軽さ重視", "パラメータ順", "新着順"].includes(filter)),
     )
     .sort((a, b) =>
-      filter === "軽さ重視"
-        ? a.mb - b.mb
-        : filter === "パラメータ順"
-          ? a.paramsM - b.paramsM
-          : filter === "新着順"
-            ? (b.release || "").localeCompare(a.release || "")
-            : 0,
+      storage
+        ? Number(!!saved[b.id]) - Number(!!saved[a.id])
+        : filter === "軽さ重視"
+          ? a.mb - b.mb
+          : filter === "パラメータ順"
+            ? a.paramsM - b.paramsM
+            : filter === "新着順"
+              ? (b.release || "").localeCompare(a.release || "")
+              : 0,
     );
   return (
     <>
       {storage ? (
         <>
+          <h2>空き容量 約 {size(available(device))}</h2>
+          {device?.quota != null &&
+            device.quota > 0 &&
+            device.usage != null && (
+              <progress
+                aria-label="ストレージ使用量"
+                value={device.usage}
+                max={device.quota}
+              />
+            )}
           <p>
-            使用量 / 上限（概算）{" "}
-            {device?.usage != null ? Math.round(device.usage / 1e6) : "—"} /{" "}
-            {device?.quota ? Math.round(device.quota / 1e6) : "—"} MB
+            使用中 {size(device?.usage)} / 上限 {size(device?.quota)}
           </p>
+          <p>
+            このサイトがブラウザで使える容量の概算です。端末全体の空き容量やGPUメモリとは異なります。
+          </p>
+          <p>
+            CPU {device ? (device.CPU ? "対応" : "非対応") : "確認中"} · WebGPU{" "}
+            {device
+              ? device.GPU
+                ? device.vendor || "対応"
+                : "利用不可"
+              : "確認中"}
+          </p>
+          <button disabled={busy} onClick={rescan}>
+            保存状態を再確認
+          </button>
           <button
-            disabled={busy}
+            disabled={busy || !models.some((m) => saved[m.id])}
             onClick={() =>
               confirm("全モデルを削除しますか？") && manage(models, true)
             }
           >
             全モデル削除
           </button>
+          <h2>
+            保存済み {models.filter((m) => saved[m.id]).length} /{" "}
+            {models.length} 件
+          </h2>
+          <p>
+            「動作確認」は短いテスト質問で実際に生成します。会話履歴には残りません。結果はページの再読み込みまで表示されます。
+          </p>
         </>
       ) : (
         !id && (
@@ -140,6 +197,12 @@ function Catalog({ id, storage }: { id?: string; storage: boolean }) {
             </select>
           </>
         )
+      )}
+      {!id && (
+        <p>
+          {new Set(list.map((m) => m.base)).size}種類 · 配布形式を含めて
+          {list.length}件
+        </p>
       )}
       {!list.length && <p>該当するモデルはありません</p>}
       {list.map((m) => (
@@ -235,12 +298,11 @@ function Work({ page }: { page: string }) {
   const chat = page === "chat",
     bench = page === "benchmark",
     current = s.kind === page;
-  const list = chat
-    ? [m]
-    : bench
-      ? models.filter((x) => saved[x.id])
-      : models.slice(0, 2);
-  const ready = list.length > 0 && list.every((x) => saved[x.id]);
+  const device = useApp((state) => state.device);
+  const [pair, choosePair] = useState<Model[]>(() => models.slice(0, 2));
+  const list = chat ? [m] : bench ? models.filter((x) => saved[x.id]) : pair;
+  const ready =
+    list.length > 0 && list.every((x) => saved[x.id] && compatible(x, device));
   return (
     <>
       {chat ? (
@@ -271,8 +333,34 @@ function Work({ page }: { page: string }) {
           </button>
           <ModelCard m={m} />
         </>
-      ) : (
+      ) : bench ? (
         <p>順次実行 · {list.map((x) => x.name).join(" → ")}</p>
+      ) : (
+        <fieldset disabled={busy}>
+          <legend>順次比較</legend>
+          {pair.map((model, i) => (
+            <label key={i}>
+              {i === 0 ? "左のモデル" : "右のモデル"}
+              <select
+                value={model.id}
+                onChange={(e) => {
+                  const chosen = models.find((x) => x.id === e.target.value)!;
+                  const next = [...pair];
+                  if (chosen === pair[1 - i]) next[1 - i] = model;
+                  next[i] = chosen;
+                  choosePair(next);
+                }}
+              >
+                {models.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.engine} · {x.name} ·{" "}
+                    {saved[x.id] ? "保存済み" : x.mb + " MB"}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </fieldset>
       )}
       {!ready && (
         <p>
@@ -305,7 +393,10 @@ function Work({ page }: { page: string }) {
         <div className="results">
           {s.results.map((r) => (
             <section key={r.id}>
-              <strong>{r.id}</strong>
+              <strong>
+                {models.find((x) => x.id === r.id)?.engine} ·{" "}
+                {models.find((x) => x.id === r.id)?.base ?? r.id}
+              </strong>
               {(!chat || s.messages.at(-1)?.role === "user") && r.text && (
                 <Answer text={r.text} />
               )}
@@ -384,6 +475,12 @@ function Work({ page }: { page: string }) {
                 <button
                   disabled={busy}
                   onClick={() => {
+                    if (page === "compare") {
+                      const restored = x.results.flatMap((r) =>
+                        models.filter((t) => t.id === r.id),
+                      );
+                      if (restored.length === 2) choosePair(restored);
+                    }
                     set({
                       session: x,
                       selected:

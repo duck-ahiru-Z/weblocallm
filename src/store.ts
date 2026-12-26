@@ -1,6 +1,13 @@
 import { create } from "zustand";
 import Dexie, { type Table } from "dexie";
-import { models, diagnose, type Device, type Model } from "./models";
+import {
+  models,
+  diagnose,
+  compatible,
+  shortage,
+  type Device,
+  type Model,
+} from "./models";
 import { engine, defaults, type Engine, type Message } from "./engine";
 type Result = {
   id: string;
@@ -42,6 +49,7 @@ export const useApp = create(() => ({
   selected: models[0],
   settings: defaults,
   passed: [] as string[],
+  checks: {} as Record<string, string | undefined>,
   favorites: [] as string[],
 }));
 export const set = useApp.setState;
@@ -74,6 +82,7 @@ export async function refresh() {
       saved = undefined;
     }
     set({ saved: { ...get().saved, [m.id]: saved } });
+    if (!saved) invalidate(m);
   }
   await history().catch(() => set({ status: "履歴を利用できません" }));
 }
@@ -111,15 +120,80 @@ async function run(work: () => Promise<void>) {
   }
 }
 const progress = (status: string) => set({ status });
+function invalidate(m: Model) {
+  set({
+    passed: get().passed.filter((id) => id !== m.id),
+    checks: { ...get().checks, [m.id]: undefined },
+  });
+}
+export function rescan() {
+  return run(refresh);
+}
+export function probe(m: Model) {
+  return run(async () => {
+    invalidate(m);
+    const record = (result: string) =>
+      set({ checks: { ...get().checks, [m.id]: result } });
+    let stage = "保存確認";
+    record("確認中");
+    try {
+      const device = await diagnose();
+      set({ device });
+      if (!compatible(m, device)) throw Error("必要なブラウザ機能がありません");
+      const runtime = await engine(m);
+      active = runtime;
+      try {
+        if (!(await runtime.cached()))
+          throw Error("保存データがありません。再取得してください");
+        if (stopped) return;
+        stage = "読み込み";
+        progress(m.name + " 読み込み中");
+        const start = performance.now();
+        await runtime.load(progress);
+        if (stopped) return;
+        stage = "生成";
+        progress(m.name + " 動作確認中");
+        let text = "";
+        await runtime.stream(
+          [{ role: "user", content: "Say hello." }],
+          { ...defaults, max_tokens: 12 },
+          (t) => {
+            text += t;
+          },
+        );
+        if (stopped) return;
+        if (!text.trim()) throw Error("空の回答");
+        record(
+          "実行成功 · 読込と生成 " +
+            ((performance.now() - start) / 1000).toFixed(1) +
+            " 秒",
+        );
+        stage = "解放";
+      } finally {
+        await runtime.release();
+      }
+    } catch (error) {
+      record(stage + "に失敗 · " + String(error).slice(0, 120));
+      throw error;
+    } finally {
+      if (stopped) record("確認を中断しました");
+      await refresh();
+    }
+  });
+}
 export function manage(list: Model[], remove = false) {
   return run(async () => {
     try {
       for (const m of list) {
+        if (stopped) break;
+        invalidate(m);
         active = await engine(m);
         try {
           if (remove) await active.remove();
           else {
-            if (!(await active.supported())) throw Error("非対応");
+            const device = await diagnose();
+            if (!compatible(m, device)) throw Error("非対応");
+            if (shortage(m, device)) throw Error("保存容量不足");
             if (stopped) return;
             await active.acquire(progress);
             if (!(await active.cached())) throw Error("保存未確認");
