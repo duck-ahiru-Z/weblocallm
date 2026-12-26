@@ -10,3 +10,5 @@ public/*.wasm
 *.gguf
 test-results/
 playwright-report/
+*.log
+*.tsbuildinfo
