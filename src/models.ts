@@ -160,20 +160,27 @@ export async function diagnose() {
   };
 }
 export type Device = Awaited<ReturnType<typeof diagnose>>;
+export function available(d?: Device) {
+  return d?.quota == null || d.usage == null
+    ? undefined
+    : Math.max(0, d.quota - d.usage);
+}
+export function compatible(m: Model, d?: Device) {
+  return (
+    !!d?.[m.engine] &&
+    m.features.every((f) => d.features?.includes(f as GPUFeatureName))
+  );
+}
+export function shortage(m: Model, d?: Device) {
+  const free = available(d);
+  return free == null ? undefined : Math.max(0, Math.ceil(m.mb - free / 1e6));
+}
 export function reason(m: Model, d?: Device, saved = false) {
   if (!d) return "判定不能";
-  if (
-    !d[m.engine] ||
-    m.features.some((f) => !d.features?.includes(f as GPUFeatureName))
-  )
-    return "非対応：必要なブラウザ機能がありません";
-  if (
-    !saved &&
-    d.quota != null &&
-    d.usage != null &&
-    d.quota - d.usage < m.mb * 1e6
-  )
-    return "容量不足：保存データを削除してください";
+  if (!compatible(m, d)) return "非対応：必要なブラウザ機能がありません";
+  const missing = shortage(m, d);
+  if (!saved && missing)
+    return "容量不足：約" + missing + " MB以上の空きを追加してください";
   if (m.engine === "CPU") {
     if (d.GB && d.GB <= 2 && m.mb > 300)
       return "負荷が高い可能性：より小さなモデルをお試しください";

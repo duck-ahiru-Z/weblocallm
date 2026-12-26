@@ -1,5 +1,13 @@
 import { test, expect } from "vitest";
-import { catalog, models, reason, type Device } from "./models";
+import {
+  catalog,
+  models,
+  reason,
+  available,
+  shortage,
+  compatible,
+  type Device,
+} from "./models";
 const d: Device = {
   CPU: true,
   GPU: false,
@@ -25,6 +33,20 @@ test("保存済みなら取得用の空き容量は不要", () => {
   expect(reason(models[0], d, true)).toContain("おすすめ");
 });
 test("診断前は断定しない", () => expect(reason(models[0])).toBe("判定不能"));
+test("容量不明と空きなしを区別する", () => {
+  expect(available({ ...d, usage: undefined })).toBeUndefined();
+  expect(available({ ...d, quota: 0 })).toBe(0);
+  expect(shortage(models[0], { ...d, quota: undefined })).toBeUndefined();
+  expect(shortage(models[0], { ...d, quota: 100000010 })).toBe(6);
+});
+test("GPUがあっても必要な機能がなければ非対応", () => {
+  expect(
+    compatible(
+      { ...models[1], features: ["shader-f16"] },
+      { ...d, GPU: true, features: [] },
+    ),
+  ).toBe(false);
+});
 
 test("同じモデルのCPU版とGPU版を区別して数える", () => {
   const qwen = models.filter((m) => m.base === "Qwen2.5-0.5B-Instruct");
