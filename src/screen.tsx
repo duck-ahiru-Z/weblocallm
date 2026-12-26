@@ -33,7 +33,8 @@ function ModelCard({ m }: { m: Model }) {
   return (
     <article>
       <small>
-        {m.engine} · {m.format} · 約 {m.mb} MB
+        {m.engine} · {m.format} · 約 {m.mb} MB ·{" "}
+        {m.languages.includes("ja") ? "日本語対応" : "英語向け"} · {m.license}
       </small>
       <h3>
         <Link href={"/models/" + m.id}>{m.name}</Link>
@@ -141,6 +142,12 @@ function Catalog({ id, storage }: { id?: string; storage: boolean }) {
           </>
         )
       )}
+      {!id && (
+        <p>
+          {new Set(list.map((m) => m.base)).size}種類 · 配布形式を含めて
+          {list.length}件
+        </p>
+      )}
       {!list.length && <p>該当するモデルはありません</p>}
       {list.map((m) => (
         <section key={m.id}>
@@ -235,12 +242,11 @@ function Work({ page }: { page: string }) {
   const chat = page === "chat",
     bench = page === "benchmark",
     current = s.kind === page;
-  const list = chat
-    ? [m]
-    : bench
-      ? models.filter((x) => saved[x.id])
-      : models.slice(0, 2);
-  const ready = list.length > 0 && list.every((x) => saved[x.id]);
+  const device = useApp((state) => state.device);
+  const [pair, choosePair] = useState<Model[]>(() => models.slice(0, 2));
+  const list = chat ? [m] : bench ? models.filter((x) => saved[x.id]) : pair;
+  const ready =
+    list.length > 0 && list.every((x) => saved[x.id] && device?.[x.engine]);
   return (
     <>
       {chat ? (
@@ -271,8 +277,34 @@ function Work({ page }: { page: string }) {
           </button>
           <ModelCard m={m} />
         </>
-      ) : (
+      ) : bench ? (
         <p>順次実行 · {list.map((x) => x.name).join(" → ")}</p>
+      ) : (
+        <fieldset disabled={busy}>
+          <legend>順次比較</legend>
+          {pair.map((model, i) => (
+            <label key={i}>
+              {i === 0 ? "左のモデル" : "右のモデル"}
+              <select
+                value={model.id}
+                onChange={(e) => {
+                  const chosen = models.find((x) => x.id === e.target.value)!;
+                  const next = [...pair];
+                  if (chosen === pair[1 - i]) next[1 - i] = model;
+                  next[i] = chosen;
+                  choosePair(next);
+                }}
+              >
+                {models.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.engine} · {x.name} ·{" "}
+                    {saved[x.id] ? "保存済み" : x.mb + " MB"}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </fieldset>
       )}
       {!ready && (
         <p>
@@ -305,7 +337,10 @@ function Work({ page }: { page: string }) {
         <div className="results">
           {s.results.map((r) => (
             <section key={r.id}>
-              <strong>{r.id}</strong>
+              <strong>
+                {models.find((x) => x.id === r.id)?.engine} ·{" "}
+                {models.find((x) => x.id === r.id)?.base ?? r.id}
+              </strong>
               {(!chat || s.messages.at(-1)?.role === "user") && r.text && (
                 <Answer text={r.text} />
               )}
@@ -384,6 +419,12 @@ function Work({ page }: { page: string }) {
                 <button
                   disabled={busy}
                   onClick={() => {
+                    if (page === "compare") {
+                      const restored = x.results.flatMap((r) =>
+                        models.filter((t) => t.id === r.id),
+                      );
+                      if (restored.length === 2) choosePair(restored);
+                    }
                     set({
                       session: x,
                       selected:
