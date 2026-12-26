@@ -8,6 +8,8 @@ $env:REAL='cpu'
 pnpm e2e
 $env:REAL='gpu'
 pnpm e2e
+$env:REAL='flows'
+pnpm e2e flows.spec.ts
 Remove-Item Env:REAL
 ```
 

@@ -35,7 +35,7 @@ test("主要画面と初期通信", async ({ page }) => {
   await expect(page.locator(".notice")).toContainText("シークレット");
   expect(external).toEqual([]);
 });
-if (process.env.REAL)
+if (process.env.REAL === "cpu" || process.env.REAL === "gpu")
   test("実推論", async ({ page }) => {
     test.setTimeout(240000);
     page.on("response", (r) => {
