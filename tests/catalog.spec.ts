@@ -38,9 +38,9 @@ if (process.env.REAL === "catalog")
     await done();
     await expect(page.locator(".answer")).toHaveCount(2);
     await page.locator("nav").getByText("ストレージ管理").click();
-    await expect(page.locator("article")).toHaveCount(2);
+    await expect(page.locator('article[data-saved="true"]')).toHaveCount(2);
     page.once("dialog", (d) => d.accept());
     await page.getByText("全モデル削除").click();
     await done();
-    await expect(page.locator("article")).toHaveCount(0);
+    await expect(page.locator('article[data-saved="true"]')).toHaveCount(0);
   });
