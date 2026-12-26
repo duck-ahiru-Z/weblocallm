@@ -1,0 +1,37 @@
+{
+  "name": "weblocallm",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "next build --webpack && node scripts/export.mjs",
+    "test": "vitest run",
+    "lint": "eslint src",
+    "check": "tsc --noEmit",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@mlc-ai/web-llm": "^0.2.89",
+    "@wllama/wllama": "^4.1.0",
+    "dexie": "^4.4.7",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@webgpu/types": "^0.1.74",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.3",
+    "prettier": "^3.10.3",
+    "serve": "^14.2.8",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}
