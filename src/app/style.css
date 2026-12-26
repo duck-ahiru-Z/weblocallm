@@ -1,0 +1,160 @@
+:root {
+  color-scheme: light dark;
+  --bg: Canvas;
+  --ink: CanvasText;
+  --soft: color-mix(in srgb, CanvasText 6%, Canvas);
+  --line: 1px solid color-mix(in srgb, CanvasText 24%, Canvas);
+  --r: 5px;
+  --space: 16px;
+  --width: 880px;
+  --side: 220px;
+  --font: 16px/1.65 system-ui, sans-serif;
+  --shadow: none;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  color-scheme: light;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: var(--font);
+  margin: 0;
+  padding-left: var(--side);
+  overflow-wrap: anywhere;
+}
+aside {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--side);
+  border-right: var(--line);
+  padding: 24px;
+  overflow: auto;
+}
+aside button {
+  display: none;
+}
+nav {
+  margin-top: 32px;
+}
+nav a {
+  display: block;
+  text-decoration: none;
+  padding: 10px;
+}
+a {
+  color: inherit;
+}
+nav a:hover,
+[aria-current],
+article {
+  background: var(--soft);
+}
+main,
+.notice {
+  max-width: var(--width);
+  margin: auto;
+  padding: var(--space);
+}
+.notice {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  z-index: 1;
+}
+article,
+details,
+.answer,
+fieldset {
+  padding: var(--space);
+  margin: 16px 0;
+  border: var(--line);
+  border-radius: var(--r);
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  background: var(--bg);
+  color: inherit;
+  border: var(--line);
+  border-radius: var(--r);
+  padding: 8px 12px;
+  margin: 4px;
+  max-width: 96%;
+}
+textarea,
+label {
+  display: block;
+}
+textarea {
+  width: 96%;
+  min-height: 100px;
+}
+button,
+summary {
+  cursor: pointer;
+}
+button:hover,
+.primary {
+  background: var(--ink);
+  color: var(--bg);
+}
+:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+pre {
+  overflow: auto;
+}
+dl div {
+  display: grid;
+  grid-template-columns: 34% 1fr;
+  border-bottom: var(--line);
+  padding: 8px;
+}
+dd {
+  margin: 0;
+}
+.results {
+  display: flex;
+  gap: var(--space);
+}
+section {
+  flex: 1;
+  min-width: 0;
+}
+h1 {
+  font-size: 1.65rem;
+}
+h3 {
+  margin: 8px 0;
+}
+@media (max-width: 760px) {
+  body {
+    padding: 0;
+  }
+  aside {
+    position: static;
+    width: auto;
+    border-bottom: var(--line);
+    padding: 12px;
+  }
+  aside button {
+    display: inline-block;
+    margin-left: 12px;
+  }
+  nav {
+    display: none;
+  }
+  .open,
+  .results {
+    display: block;
+  }
+}
