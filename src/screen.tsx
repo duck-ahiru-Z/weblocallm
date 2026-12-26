@@ -14,6 +14,7 @@ import {
   editHistory,
   download,
   benchmark,
+  star,
 } from "./store";
 function Details({ data }: { data: object }) {
   return (
@@ -73,7 +74,7 @@ function Catalog({ id, storage }: { id?: string; storage: boolean }) {
   const { saved, device, busy } = useApp();
   const [q, query] = useState(""),
     [filter, choose] = useState("すべて");
-  const [fav, star] = useState<string[]>([]);
+  const fav = useApp((s) => s.favorites);
   const list = models
     .filter(
       (m) =>
@@ -89,9 +90,17 @@ function Catalog({ id, storage }: { id?: string; storage: boolean }) {
           CPU: m.engine === "CPU",
           GPU: m.engine === "GPU",
         }[filter] ??
-          ["すべて", "軽さ重視"].includes(filter)),
+          ["すべて", "軽さ重視", "パラメータ順", "新着順"].includes(filter)),
     )
-    .sort((a, b) => (filter === "軽さ重視" ? a.mb - b.mb : 0));
+    .sort((a, b) =>
+      filter === "軽さ重視"
+        ? a.mb - b.mb
+        : filter === "パラメータ順"
+          ? a.paramsM - b.paramsM
+          : filter === "新着順"
+            ? (b.release || "").localeCompare(a.release || "")
+            : 0,
+    );
   return (
     <>
       {storage ? (
@@ -123,7 +132,7 @@ function Catalog({ id, storage }: { id?: string; storage: boolean }) {
               aria-label="絞り込み"
               onChange={(e) => choose(e.target.value)}
             >
-              {"すべて 軽さ重視 日本語重視 国産 CPU GPU 取得済み 対応端末 お気に入り"
+              {"すべて 軽さ重視 パラメータ順 新着順 日本語重視 国産 CPU GPU 取得済み 対応端末 お気に入り"
                 .split(" ")
                 .map((x) => (
                   <option key={x}>{x}</option>

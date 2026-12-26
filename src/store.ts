@@ -42,6 +42,7 @@ export const useApp = create(() => ({
   selected: models[0],
   settings: defaults,
   passed: [] as string[],
+  favorites: [] as string[],
 }));
 export const set = useApp.setState;
 const get = useApp.getState;
@@ -59,7 +60,12 @@ async function history() {
   set({ history: await db.sessions.orderBy("date").reverse().toArray() });
 }
 export async function refresh() {
-  set({ device: await diagnose() });
+  set({
+    device: await diagnose(),
+    favorites: (localStorage.getItem("favorites") || "")
+      .split(",")
+      .filter(Boolean),
+  });
   for (const m of models) {
     let saved;
     try {
@@ -227,4 +233,9 @@ export function download(s: Session, json: boolean) {
   a.download = "local." + (json ? "json" : "md");
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+export function star(favorites: string[]) {
+  localStorage.setItem("favorites", favorites.join(","));
+  set({ favorites });
 }
