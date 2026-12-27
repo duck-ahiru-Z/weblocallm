@@ -1,8 +1,8 @@
+import { reason } from "./recommend";
 import { test, expect } from "vitest";
 import {
   catalog,
   models,
-  reason,
   available,
   shortage,
   compatible,
@@ -30,7 +30,7 @@ test("非対応を容量より優先", () =>
   expect(reason(models[1], d)).toContain("非対応"));
 test("保存済みなら取得用の空き容量は不要", () => {
   expect(reason(models[0], d)).toContain("容量不足");
-  expect(reason(models[0], d, true)).toContain("おすすめ");
+  expect(reason(models[0], d, true)).toContain("実行できる見込み");
 });
 test("診断前は断定しない", () => expect(reason(models[0])).toBe("判定不能"));
 test("容量不明と空きなしを区別する", () => {

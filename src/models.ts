@@ -10,6 +10,7 @@ const schema = z
     release: z.iso.date().nullable(),
     description: z.string(),
     languages: z.array(z.string()),
+    japaneseTuned: z.boolean().optional(),
     use: z.string(),
     paramsM: z.number().positive(),
     quant: z.string(),
@@ -110,6 +111,7 @@ export const models = catalog.parse([
       730894624,
     ),
     id: "lfm-jp",
+    japaneseTuned: true,
     verified: true,
     base: "LFM2.5-1.2B-JP-202606",
     name: "LFM2.5-1.2B-JP-202606",
@@ -159,7 +161,7 @@ export async function diagnose() {
     quota: disk?.quota,
   };
 }
-export type Device = Awaited<ReturnType<typeof diagnose>>;
+export type Device = Awaited<ReturnType<typeof diagnose>> & { vramMB?: number };
 export function available(d?: Device) {
   return d?.quota == null || d.usage == null
     ? undefined
@@ -174,20 +176,4 @@ export function compatible(m: Model, d?: Device) {
 export function shortage(m: Model, d?: Device) {
   const free = available(d);
   return free == null ? undefined : Math.max(0, Math.ceil(m.mb - free / 1e6));
-}
-export function reason(m: Model, d?: Device, saved = false) {
-  if (!d) return "判定不能";
-  if (!compatible(m, d)) return "非対応：必要なブラウザ機能がありません";
-  const missing = shortage(m, d);
-  if (!saved && missing)
-    return "容量不足：約" + missing + " MB以上の空きを追加してください";
-  if (m.engine === "CPU") {
-    if (d.GB && d.GB <= 2 && m.mb > 300)
-      return "負荷が高い可能性：より小さなモデルをお試しください";
-    return m.mb <= 250
-      ? "おすすめ：GPU不要でダウンロードが小さいモデルです"
-      : "実行できる見込み：GPU不要です。空きメモリは不明です";
-  }
-  if (d.GB && d.GB <= 2) return "負荷が高い可能性：端末のメモリが少なめです";
-  return "実行できる見込み：WebGPUを利用できます。GPUの空きメモリは不明です";
 }
