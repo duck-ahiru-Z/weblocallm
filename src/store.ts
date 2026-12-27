@@ -1,3 +1,4 @@
+import type { Check } from "./recommend";
 import { create } from "zustand";
 import Dexie, { type Table } from "dexie";
 import {
@@ -48,8 +49,8 @@ export const useApp = create(() => ({
   status: "",
   selected: models[0],
   settings: defaults,
-  passed: [] as string[],
-  checks: {} as Record<string, string | undefined>,
+  vramMB: undefined as number | undefined,
+  checks: {} as Record<string, Check | undefined>,
   favorites: [] as string[],
 }));
 export const set = useApp.setState;
@@ -122,7 +123,6 @@ async function run(work: () => Promise<void>) {
 const progress = (status: string) => set({ status });
 function invalidate(m: Model) {
   set({
-    passed: get().passed.filter((id) => id !== m.id),
     checks: { ...get().checks, [m.id]: undefined },
   });
 }
@@ -132,10 +132,10 @@ export function rescan() {
 export function probe(m: Model) {
   return run(async () => {
     invalidate(m);
-    const record = (result: string) =>
-      set({ checks: { ...get().checks, [m.id]: result } });
+    const record = (state: Check["state"], message: string) =>
+      set({ checks: { ...get().checks, [m.id]: { state, message } } });
     let stage = "保存確認";
-    record("確認中");
+    record("running", "確認中");
     try {
       const device = await diagnose();
       set({ device });
@@ -164,6 +164,7 @@ export function probe(m: Model) {
         if (stopped) return;
         if (!text.trim()) throw Error("空の回答");
         record(
+          "success",
           "実行成功 · 読込と生成 " +
             ((performance.now() - start) / 1000).toFixed(1) +
             " 秒",
@@ -173,10 +174,10 @@ export function probe(m: Model) {
         await runtime.release();
       }
     } catch (error) {
-      record(stage + "に失敗 · " + String(error).slice(0, 120));
+      record("failure", stage + "に失敗 · " + String(error).slice(0, 120));
       throw error;
     } finally {
-      if (stopped) record("確認を中断しました");
+      if (stopped) record("stopped", "確認を中断しました");
       await refresh();
     }
   });
@@ -265,9 +266,27 @@ export function ask(
         });
         r.total = performance.now() - gen;
         if (r.tokens) r.tps = (r.tokens * 1000) / r.total;
-        if (!stopped && !r.text) throw Error("空の回答");
+        if (!stopped && !r.text.trim()) throw Error("空の回答");
         if (!stopped && !privateMode)
-          set({ passed: [...new Set([...get().passed, m.id])] });
+          set({
+            checks: {
+              ...get().checks,
+              [m.id]: { state: "success", message: "生成成功" },
+            },
+          });
+      } catch (error) {
+        if (!stopped && !privateMode)
+          set({
+            checks: {
+              ...get().checks,
+              [m.id]: {
+                state: "failure",
+                message:
+                  "前回の実行に失敗しました。動作確認で再試行してください。",
+              },
+            },
+          });
+        throw error;
       } finally {
         await active.release();
         publish();
