@@ -3,14 +3,8 @@ import { useState } from "react";
 import Link from "next/link";
 import Markdown from "react-markdown";
 import { routes } from "./routes";
-import {
-  models,
-  reason,
-  compatible,
-  shortage,
-  available,
-  type Model,
-} from "./models";
+import { models, compatible, shortage, available, type Model } from "./models";
+import { reason, priorities, recommend, type Priority } from "./recommend";
 import { defaults } from "./engine";
 import {
   useApp,
@@ -37,11 +31,17 @@ function Details({ data }: { data: object }) {
     </dl>
   );
 }
-function ModelCard({ m }: { m: Model }) {
-  const { device, saved, busy, passed, checks } = useApp();
+function ModelCard({ m, why }: { m: Model; why?: string }) {
+  const { device: detected, vramMB, saved, busy, checks } = useApp();
+  const device = detected && { ...detected, vramMB };
   const supported = compatible(m, device);
   return (
     <article data-saved={saved[m.id]}>
+      {why && (
+        <p>
+          <strong>このPCへのおすすめ</strong>　{why}
+        </p>
+      )}
       <small>
         {m.engine} · {m.format} · 約 {m.mb} MB ·{" "}
         {m.languages.includes("ja") ? "日本語対応" : "英語向け"} · {m.license}
@@ -50,13 +50,15 @@ function ModelCard({ m }: { m: Model }) {
         <Link href={"/models/" + m.id}>{m.name}</Link>
       </h3>
       {m.description}
-      <p>事前判定 · {reason(m, device, saved[m.id])}</p>
-      {saved[m.id] && (
+      {m.engine === "GPU" && (
         <p>
-          この端末 ·{" "}
-          {checks[m.id] ?? (passed.includes(m.id) ? "生成成功" : "未確認")}
+          推定必要VRAM{" "}
+          {m.memoryMB == null ? "不明" : "約 " + Math.ceil(m.memoryMB) + " MB"}{" "}
+          · 入力値 {vramMB ? vramMB + " MB" : "不明"}
         </p>
       )}
+      <p>事前判定 · {reason(m, device, saved[m.id])}</p>
+      {saved[m.id] && <p>この端末 · {checks[m.id]?.message ?? "未確認"}</p>}
       {saved[m.id] ? (
         <>
           保存済み{" "}
@@ -514,8 +516,114 @@ function Work({ page }: { page: string }) {
     </>
   );
 }
+function Advisor({ full = false }: { full?: boolean }) {
+  const { device, saved, checks, busy, vramMB } = useApp();
+  const [priority, choose] = useState<Priority>("バランス");
+  const pick = recommend(
+    models,
+    { device: device && { ...device, vramMB }, saved, checks },
+    priority,
+  );
+  return (
+    <>
+      {full && (
+        <section>
+          <h2>このPCのスペック</h2>
+          {device ? (
+            <Details
+              data={{
+                "CPU 論理コア数": device.cores,
+                "メインメモリ（概算）": device.GB
+                  ? "約 " + device.GB + " GB"
+                  : null,
+                CPU推論の基本機能: device.CPU ? "対応" : "非対応",
+                WebGPU: device.GPU
+                  ? "接続成功"
+                  : device.WebGPU
+                    ? "接続できません"
+                    : "非対応",
+                GPUベンダー: device.vendor || null,
+                このサイトの空き容量: size(available(device)),
+              }}
+            />
+          ) : (
+            <p>診断中…</p>
+          )}
+          <button disabled={busy} onClick={rescan}>
+            再診断
+          </button>
+          <details>
+            <summary>GPUの詳細とVRAMの補足</summary>
+            <p>
+              GPUのバッファ上限は {size(device?.maxBuffer)}{" "}
+              です。VRAM容量とは異なります。
+            </p>
+            <p>対応機能　{device?.features?.join(", ") || "不明"}</p>
+            <label>
+              搭載VRAM（MB・任意）
+              <input
+                type="number"
+                min={1}
+                placeholder="不明なら空欄"
+                value={vramMB ?? ""}
+                onChange={(e) =>
+                  set({
+                    vramMB:
+                      e.target.validity.valid && e.target.valueAsNumber > 0
+                        ? e.target.valueAsNumber
+                        : undefined,
+                  })
+                }
+              />
+            </label>
+            <p>
+              専用GPUメモリの総量が分かる場合に入力してください。再読み込みで消えます。
+            </p>
+          </details>
+        </section>
+      )}
+      <h2>何を優先しますか？</h2>
+      {priorities.map((p) => (
+        <button
+          key={p}
+          aria-pressed={priority === p}
+          className={priority === p ? "primary" : ""}
+          onClick={() => choose(p)}
+        >
+          {p}
+        </button>
+      ))}
+      <p>
+        判定は目安です。空きメモリは測れません。取得後に「動作確認」で短い回答を生成できます。
+      </p>
+      <div aria-live="polite">
+        {!device ? (
+          <p>診断中…</p>
+        ) : pick ? (
+          <ModelCard m={pick.model} why={pick.why} />
+        ) : (
+          <p>
+            今の条件でおすすめできるモデルがありません。各モデルの判定理由を確認してください。
+          </p>
+        )}
+      </div>
+      {full ? (
+        <>
+          <h2>ほかのモデルの判定</h2>
+          {models
+            .filter((m) => m !== pick?.model)
+            .map((m) => (
+              <ModelCard key={m.id} m={m} />
+            ))}
+        </>
+      ) : (
+        <Link href="/device">PCのスペックと全モデルの判定を見る →</Link>
+      )}
+    </>
+  );
+}
 export default function Screen({ page, id }: { page: string; id?: string }) {
-  const { device, busy, privateMode } = useApp();
+  const { busy, privateMode } = useApp();
   return (
     <main>
       <h1>{id ? "モデル詳細" : routes[page]}</h1>
@@ -525,18 +633,10 @@ export default function Screen({ page, id }: { page: string; id?: string }) {
           <p>
             モデルを選んで取得すると、ブラウザ内で回答を生成できます。質問は外部へ送信しません。
           </p>
-          <Link href="/device">端末を診断する →</Link>
-          {models.map((m) => (
-            <ModelCard key={m.id} m={m} />
-          ))}
+          <Advisor />
         </>
       ) : page === "device" ? (
-        <>
-          <Details data={device || {}} />
-          {models.map((m) => (
-            <ModelCard key={m.id} m={m} />
-          ))}
-        </>
+        <Advisor full />
       ) : page === "storage" || page === "models" ? (
         <Catalog storage={page === "storage"} id={id} />
       ) : page === "settings" ? (

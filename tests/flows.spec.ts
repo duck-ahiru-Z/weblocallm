@@ -28,6 +28,17 @@ if (process.env.REAL === "flows")
       await done();
       await expect(card).toContainText("実行成功");
     }
+    await nav("端末診断");
+    const recommendation = page
+      .locator("article")
+      .filter({ hasText: "このPCへのおすすめ" });
+    await page.getByRole("button", { name: "軽さ", exact: true }).click();
+    await expect(recommendation).toContainText("この端末で生成に成功しました");
+    await expect(recommendation).toContainText("SmolLM2");
+    await page.getByRole("button", { name: "バランス", exact: true }).click();
+    await expect(
+      page.locator("article").filter({ hasText: "実行成功" }),
+    ).toHaveCount(2);
     await nav("チャット");
     await page.getByLabel("質問", { exact: true }).fill("What is 7 plus 3?");
     await page.getByText("送信", { exact: true }).click();
